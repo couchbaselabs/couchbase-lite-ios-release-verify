@@ -85,10 +85,14 @@ function verify_cocoapod
     DESTINATION="platform=iOS Simulator,name=${DEVICE_NAME}"
     ARCHS="arm64"
     PLATFORM="ios, '15.0'"
+    DEPLOYMENT_SETTING="IPHONEOS_DEPLOYMENT_TARGET"
+    DEPLOYMENT_TARGET="15.0"
   else
     DESTINATION="platform=macOS"
     ARCHS="x86_64 arm64"
     PLATFORM="macos, '13.0'"
+    DEPLOYMENT_SETTING="MACOSX_DEPLOYMENT_TARGET"
+    DEPLOYMENT_TARGET="13.0"
   fi
   
   # create and populate Podfile
@@ -101,14 +105,23 @@ function verify_cocoapod
   echo "end" >> $PODFILE
   echo " " >> $PODFILE
   
+  # A pod target takes its deployment target from the podspec, not from the
+  # Podfile platform. Podspecs before 3.3 declare iOS 12 / macOS 12, which
+  # newer Xcode versions refuse to build, so raise the pod targets to the
+  # platform version this project uses.
+  echo "post_install do |installer|" >> $PODFILE
+  echo "  installer.pods_project.targets.each do |target|" >> $PODFILE
+  echo "    target.build_configurations.each do |config|" >> $PODFILE
+  echo "      config.build_settings[\"$DEPLOYMENT_SETTING\"] = \"$DEPLOYMENT_TARGET\"" >> $PODFILE
+  echo "    end" >> $PODFILE
+  echo "  end" >> $PODFILE
   if [[ ! -z "$EXCLUDE_ARCH" ]]
   then
-    echo "post_install do |installer|" >> $PODFILE
     echo "  installer.pods_project.build_configurations.each do |config|" >> $PODFILE
     echo "    config.build_settings[\"EXCLUDED_ARCHS[sdk=iphonesimulator*]\"] = \"arm64\"" >> $PODFILE
     echo "  end" >> $PODFILE
-    echo "end" >> $PODFILE
   fi
+  echo "end" >> $PODFILE
   
   # pod install
   pushd $PROJECT_PATH
